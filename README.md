@@ -1,5 +1,7 @@
 # uptime-status-page
 
+[![CI](https://github.com/Skull4721/uptime-status-page/actions/workflows/ci.yml/badge.svg)](https://github.com/Skull4721/uptime-status-page/actions/workflows/ci.yml)
+
 A self-hosted uptime monitor and public status page with SRE-style SLOs. It does a small version of what Pingdom, Statuspage and Uptime Kuma do: it checks your services, opens and resolves incidents, alerts the right channel once, tracks error budgets, and shows a public status page with 90-day uptime bars.
 
 ![Public status page](docs/status-page.png)
@@ -182,6 +184,36 @@ TEST_DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/dbname pytest
 - web: status page, JSON API, metrics, admin auth, same-origin checks on POSTs, add/pause/delete, YAML reload with valid and broken files; CLI commands.
 
 CI (`.github/workflows/ci.yml`) runs ruff, then the test suite twice (SQLite and a PostgreSQL 16 service container) with an 85% coverage floor, then a CLI smoke test (validate, backfill, rollup).
+
+## Tech stack
+
+| Area | Tools |
+|---|---|
+| Language | Python 3.12+ |
+| Web | FastAPI, Uvicorn, Jinja2 |
+| Checks | httpx (HTTP), dnspython (DNS), TLS certificate expiry (cryptography) |
+| Database | SQLAlchemy 2 with SQLite or PostgreSQL |
+| Metrics | Prometheus client, SLOs and burn-rate alerts |
+| Config | YAML validated with Pydantic |
+| Quality | pytest, respx, Ruff |
+| CI | GitHub Actions |
+
+## Project layout
+
+```text
+uptimer/         Scheduler, checks, SLO math, notifications and web app
+uptimer/checks/  HTTP, DNS and TLS checks
+examples/        Demo and production config files
+docs/            Screenshots
+tests/           pytest suite
+```
+
+## What CI checks
+
+Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml):
+
+- **Lint**: Ruff lint; Ruff format check
+- **Test**: Tests (sqlite / postgres); CLI smoke test
 
 ## Design decisions and trade-offs
 
