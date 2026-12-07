@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block body %}
+<header class="top">
+  <h1>{{ title }}</h1>
+  <nav><a href="/api/v1/status">JSON</a><a href="/metrics">Metrics</a><a href="/admin">Admin</a></nav>
+</header>
+
+<div class="banner {{ page.overall }}">
+  <span>{{ page.overall_text }}</span>
+  <small>Updated {{ page.generated_at.strftime('%H:%M') }} UTC</small>
+</div>
+
+{% if page.open_incidents %}
+<section class="card">
+  <h2>Current incidents</h2>
+  {% for inc, spec in page.open_incidents %}
+  <div class="incident open">
+    <div class="title">{{ spec.name if spec else inc.check_id }} is down</div>
+    <div class="meta">Since {{ inc.started_at.strftime('%b %d, %H:%M') }} UTC
+      ({{ fmt_duration(inc.duration(now)) }}) &middot; {{ inc.last_reason or inc.reason }}</div>
+  </div>
+  {% endfor %}
+</section>
+{% endif %}
+
+{% for group, components in page.groups %}
+<section class="card">
+  <h2>{{ group }}</h2>
+  {% for c in components %}
+  <div class="component">
+    <div class="row">
+      <div>
+        <div class="name">{{ c.spec.name }}</div>
+        {% if c.spec.description %}<div class="desc">{{ c.spec.description }}</div>{% endif %}
+      </div>
+      <span class="pill {{ c.status.value }}">{{ {'up': 'Operational', 'degraded': 'Degraded', 'down': 'Outage', 'unknown': 'No data'}[c.status.value] }}</span>
+    </div>
+    <div class="bars" role="img" aria-label="90 day uptime for {{ c.spec.name }}">
+      {% for b in c.bars %}
+      <span class="{{ b.level }}" title="{{ b.day.strftime('%b %d, %Y') }}: {% if b.availability is none %}no data{% else %}{{ fmt_ratio(b.availability, 2) }} uptime{% endif %}{% if b.incidents %}, {{ b.incidents }} incident{{ 's' if b.incidents > 1 }}, {{ b.downtime_minutes|round|int }} min down{% endif %}"></span>
+      {% endfor %}
+    </div>
+    <div class="bar-legend">
+      <span>90 days ago</span>
+      <span class="pct">{{ fmt_ratio(c.uptime_90d, 2) }} uptime</span>
+      <span>Today</span>
+    </div>
+  </div>
+  {% endfor %}
+</section>
+{% endfor %}
+
+<section class="card">
+  <h2>Incident history (14 days)</h2>
+  {% for inc, spec in page.history %}
+  <div class="incident">
+    <div class="title">{{ spec.name if spec else inc.check_id }}: {{ inc.reason }}</div>
+    <div class="meta">{{ inc.started_at.strftime('%b %d, %H:%M') }} &ndash; {{ inc.resolved_at.strftime('%H:%M') }} UTC
+      &middot; resolved after {{ fmt_duration(inc.duration(now)) }}</div>
+  </div>
+  {% else %}
+  <div class="empty">No incidents in the last 14 days.</div>
+  {% endfor %}
+</section>
+{% endblock %}

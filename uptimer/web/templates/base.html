@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{{ title }}{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', path='style.css') }}">
+</head>
+<body>
+  <div class="wrap {% block wrapclass %}{% endblock %}">
+    {% block body %}{% endblock %}
+    <footer>Powered by uptimer &middot; times in UTC &middot; generated {{ now.strftime('%Y-%m-%d %H:%M') }}</footer>
+  </div>
+</body>
+</html>

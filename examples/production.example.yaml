@@ -1,0 +1,59 @@
+# Example for monitoring real services. Replace the targets with your own.
+title: Example Co. Status
+
+notifications:
+  console: true
+  reminder_interval_minutes: 60
+  webhooks:
+    - name: ops-slack
+      format: slack
+      url_env: SLACK_WEBHOOK_URL       # secret stays in the environment
+  # email:
+  #   host: smtp.example.com
+  #   port: 587
+  #   starttls: true
+  #   username: alerts@example.com
+  #   password_env: SMTP_PASSWORD
+  #   sender: alerts@example.com
+  #   recipients: [oncall@example.com]
+
+checks:
+  - id: www
+    name: Website
+    type: http
+    interval_s: 60
+    timeout_s: 10
+    latency_threshold_ms: 1500
+    http:
+      url: https://www.example.com/
+      keyword: Example Domain
+    slo:
+      availability_target: 0.999
+      latency_p95_ms: 1000
+
+  - id: www-cert
+    name: Website certificate
+    group: Certificates
+    type: tls
+    interval_s: 3600
+    tls:
+      host: www.example.com
+
+  - id: dns-ns
+    name: Nameservers (NS)
+    group: Infrastructure
+    type: dns
+    interval_s: 300
+    dns:
+      name: example.com
+      record_type: NS
+      nameserver: 1.1.1.1
+
+  - id: ssh-bastion
+    name: Bastion SSH
+    group: Infrastructure
+    type: tcp
+    interval_s: 60
+    tcp:
+      host: bastion.example.com
+      port: 22

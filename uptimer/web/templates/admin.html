@@ -1,0 +1,135 @@
+{% extends "base.html" %}
+{% block title %}Admin &middot; {{ title }}{% endblock %}
+{% block wrapclass %}wide{% endblock %}
+{% block body %}
+<header class="top">
+  <h1>{{ title }} &middot; Admin</h1>
+  <nav><a href="/">Status page</a><a href="/api/v1/slo">SLO JSON</a><a href="/metrics">Metrics</a></nav>
+</header>
+
+{% if msg %}<div class="flash ok">{{ msg }}</div>{% endif %}
+{% if err %}<div class="flash err">{{ err }}</div>{% endif %}
+
+<section class="card">
+  <div class="card-head">
+    <h2>SLOs and error budgets</h2>
+    <form method="post" action="/admin/reload">
+      <button type="submit" title="{{ config_path }}">Reload {{ config_name }}</button>
+    </form>
+  </div>
+  <table>
+    <thead>
+      <tr>
+        <th>Check</th><th>Status</th><th class="num">SLO</th><th class="num">Availability</th>
+        <th>Error budget left</th><th class="num">Burn 1h / 6h / 3d</th><th class="num">p95 latency</th><th></th>
+      </tr>
+    </thead>
+    <tbody>
+    {% for row in rows %}
+      {% set spec = row.spec %}{% set r = row.report %}{% set st = row.state %}
+      <tr>
+        <td><strong>{{ spec.name }}</strong>
+          <span class="sub mono">{{ spec.id }} &middot; {{ spec.type }} &middot; {{ spec.target }}</span>
+          <span class="sub">every {{ spec.interval_s|int }}s, timeout {{ spec.timeout_s|round(1) }}s, {{ spec.retries }} retr{{ 'y' if spec.retries == 1 else 'ies' }}, open after {{ spec.failure_threshold }} / close after {{ spec.recovery_threshold }} &middot; {{ row.stored.source }}</span>
+        </td>
+        <td>
+          {% if not spec.enabled %}<span class="pill unknown">Paused</span>
+          {% else %}<span class="pill {{ st.status.value if st else 'unknown' }}">{{ st.status.value if st else 'unknown' }}</span>{% endif %}
+          {% if st and st.last_reason %}<span class="sub">{{ st.last_reason|truncate(48) }}</span>{% endif %}
+        </td>
+        <td class="num">{{ fmt_ratio(spec.slo.availability_target, 2) }}<span class="sub">{{ spec.slo.window_days }}d</span></td>
+        {% if r %}
+        <td class="num">{{ fmt_ratio(r.budget.availability, 3) }}<span class="sub">{{ r.budget.counts.bad }} bad / {{ r.budget.counts.total }}</span></td>
+        <td>
+          {% set rem = r.budget.remaining_ratio %}
+          {% if r.budget.counts.total == 0 %}<span class="sub">no data</span>
+          {% else %}
+          <span class="{{ 'neg' if rem < 0 }}">{{ fmt_ratio(rem, 1) }}</span>
+          <div class="budget"><i class="{{ 'bad' if rem < 0.25 else ('warn' if rem < 0.5) }}" style="width: {{ [[rem, 0]|max, 1]|min * 100 }}%"></i></div>
+          {% endif %}
+        </td>
+        <td class="num">
+          {% for b in r.burn %}<span class="{{ 'hot' if b.firing }}">{{ '%.1f'|format(b.long_rate) }}x</span>{{ ' / ' if not loop.last }}{% endfor %}
+          {% for b in r.firing %}<span class="sub"><span class="pill {{ b.rule.severity }}">{{ b.rule.severity }}: {{ b.rule.name }}</span></span>{% endfor %}
+        </td>
+        <td class="num">
+          {% if r.latency %}
+            {% if r.latency.p95_ms is none %}n/a{% else %}<span class="{{ 'hot' if not r.latency.met }}">{{ r.latency.p95_ms|round|int }} ms</span>{% endif %}
+            <span class="sub">target &le; {{ r.latency.threshold_ms|int }} ms</span>
+          {% else %}<span class="sub">no latency SLO</span>{% endif %}
+        </td>
+        {% else %}
+        <td></td><td></td><td></td><td></td>
+        {% endif %}
+        <td>
+          <div class="actions">
+            <form method="post" action="/admin/checks/{{ spec.id }}/toggle"><button type="submit">{{ 'Pause' if spec.enabled else 'Resume' }}</button></form>
+            <form method="post" action="/admin/checks/{{ spec.id }}/delete"><button type="submit" class="danger">Delete</button></form>
+          </div>
+        </td>
+      </tr>
+    {% else %}
+      <tr><td colspan="8">No checks yet. Add one below or reload the YAML file.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Availability counts every check run as one event; a run is bad when it ends DOWN after retries. Burn rate = observed error rate / (1 - SLO). Scheduler: {{ 'running' if scheduler else 'not running in this process' }}.</p>
+</section>
+
+<section class="card">
+  <h2>Burn-rate alert rules</h2>
+  <table>
+    <thead><tr><th>Rule</th><th>Severity</th><th class="num">Long window</th><th class="num">Short window</th><th class="num">Burn rate</th><th class="num">Budget spent when it fires</th></tr></thead>
+    <tbody>
+    {% for rule in rules %}
+      <tr><td>{{ rule.name }}</td><td><span class="pill {{ rule.severity }}">{{ rule.severity }}</span></td>
+        <td class="num">{{ fmt_duration(rule.long_window) }}</td><td class="num">{{ fmt_duration(rule.short_window) }}</td>
+        <td class="num">{{ rule.factor }}x</td><td class="num">{{ fmt_ratio(rule.budget_consumed(period), 0) }} of 30d</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  <p class="note">Multiwindow, multi-burn-rate rules from the Google SRE Workbook, chapter 5 "Alerting on SLOs" (Table 5-8). Both windows must exceed the burn rate for the rule to fire.</p>
+</section>
+
+<section class="card">
+  <h2>Add or update a check</h2>
+  <form class="grid" method="post" action="/admin/checks">
+    <label>ID (slug)<input name="id" required pattern="[a-z0-9][a-z0-9_\-]*" placeholder="marketing-site"></label>
+    <label>Name<input name="name" required placeholder="Marketing site"></label>
+    <label>Group<input name="group" placeholder="Services"></label>
+    <label>Type
+      <select name="type"><option value="http">HTTP(S)</option><option value="tcp">TCP port</option><option value="dns">DNS</option><option value="tls">TLS expiry</option></select>
+    </label>
+    <label class="span2">Target (URL, host:port or DNS name)<input name="target" required placeholder="https://example.com/health"></label>
+    <label>Keyword (HTTP, optional)<input name="keyword"></label>
+    <label>DNS record / expected
+      <span style="display:flex;gap:6px"><select name="record_type"><option>A</option><option>AAAA</option><option>CNAME</option><option>MX</option><option>TXT</option><option>NS</option></select><input name="expected" placeholder="1.2.3.4, ..."></span>
+    </label>
+    <label>Interval (s)<input name="interval_s" type="number" min="1" value="60"></label>
+    <label>Timeout (s)<input name="timeout_s" type="number" min="1" step="0.5" value="10"></label>
+    <label>Retries<input name="retries" type="number" min="0" max="5" value="1"></label>
+    <label>Slow above (ms)<input name="latency_threshold_ms" type="number" min="1"></label>
+    <label>Open incident after N failures<input name="failure_threshold" type="number" min="1" value="3"></label>
+    <label>Resolve after M successes<input name="recovery_threshold" type="number" min="1" value="2"></label>
+    <label>Availability SLO (%)<input name="availability_target_pct" type="number" step="0.001" min="1" max="99.999" value="99.9"></label>
+    <label>Latency SLO p95 (ms)<input name="latency_p95_ms" type="number" min="1"></label>
+    <label class="check"><input type="checkbox" name="verify_tls" checked> Verify TLS certificate</label>
+    <div class="full"><button type="submit" class="primary">Save check</button></div>
+  </form>
+  <p class="note">Checks added here are stored in the database. A YAML reload updates or removes only the checks defined in YAML; if a form check uses the same id as a YAML check, the YAML version wins on the next reload.</p>
+</section>
+
+<section class="card">
+  <h2>Recent notifications</h2>
+  <table>
+    <thead><tr><th>Sent</th><th>Kind</th><th>Check</th><th>Message</th></tr></thead>
+    <tbody>
+    {% for n in notifications %}
+      <tr><td class="mono">{{ n.sent_at.strftime('%m-%d %H:%M') }}</td><td>{{ n.kind }}</td><td class="mono">{{ n.check_id }}</td><td>{{ n.detail }}</td></tr>
+    {% else %}
+      <tr><td colspan="4">Nothing sent yet.</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endblock %}

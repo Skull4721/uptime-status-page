@@ -1,0 +1,124 @@
+# Demo configuration: every check points at the built-in flaky demo service
+# (`uptimer demo` starts it on https://127.0.0.1:8120 with a self-signed
+# certificate, so HTTP checks here use verify_tls: false).
+title: Acme Logistics Status
+
+notifications:
+  console: true
+  reminder_interval_minutes: 30
+  burn_rate_alerts: true
+  # webhooks:
+  #   - name: ops-slack
+  #     format: slack            # slack | discord | teams | generic
+  #     url_env: SLACK_WEBHOOK_URL
+
+checks:
+  - id: website
+    name: Customer website
+    group: Customer-facing
+    description: Public site and driver portal
+    type: http
+    interval_s: 15
+    timeout_s: 5
+    http:
+      url: https://127.0.0.1:8120/healthy
+      verify_tls: false
+    slo:
+      availability_target: 0.999
+
+  - id: orders-api
+    name: Orders API
+    group: Customer-facing
+    description: Load tendering and order status
+    type: http
+    interval_s: 15
+    timeout_s: 5
+    latency_threshold_ms: 300
+    http:
+      url: https://127.0.0.1:8120/api/orders
+      keyword: '"status":"ok"'
+      verify_tls: false
+    slo:
+      availability_target: 0.999
+      latency_p95_ms: 250
+
+  - id: search
+    name: Shipment search
+    group: Customer-facing
+    description: Track-and-trace lookups
+    type: http
+    interval_s: 15
+    timeout_s: 5
+    latency_threshold_ms: 500
+    http:
+      url: https://127.0.0.1:8120/slow
+      verify_tls: false
+    slo:
+      availability_target: 0.995
+      latency_p95_ms: 800
+
+  - id: payments
+    name: Carrier payments
+    group: Back office
+    description: Settlement and quick-pay
+    type: http
+    interval_s: 15
+    timeout_s: 5
+    retries: 1
+    retry_delay_s: 1
+    failure_threshold: 3
+    recovery_threshold: 2
+    http:
+      url: https://127.0.0.1:8120/flaky
+      verify_tls: false
+    slo:
+      availability_target: 0.995
+
+  - id: legacy-reports
+    name: Legacy reporting
+    group: Back office
+    description: Nightly reports server
+    type: http
+    interval_s: 30
+    timeout_s: 5
+    http:
+      url: https://127.0.0.1:8120/down
+      verify_tls: false
+    slo:
+      availability_target: 0.99
+
+  - id: service-port
+    name: API gateway port
+    group: Infrastructure
+    type: tcp
+    interval_s: 30
+    timeout_s: 3
+    tcp:
+      host: 127.0.0.1
+      port: 8120
+
+  - id: internal-dns
+    name: Internal DNS
+    group: Infrastructure
+    type: dns
+    interval_s: 60
+    timeout_s: 3
+    dns:
+      name: localhost
+      record_type: A
+      expected: [127.0.0.1]
+
+  - id: api-certificate
+    name: API TLS certificate
+    group: Infrastructure
+    description: Warns 21 days before expiry, critical at 7
+    type: tls
+    interval_s: 300
+    timeout_s: 5
+    tls:
+      host: 127.0.0.1
+      port: 8120
+      server_name: localhost
+      verify: false
+      warn_days: 21
+      critical_days: 7
