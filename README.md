@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/Skull4721/uptime-status-page/actions/workflows/ci.yml/badge.svg)](https://github.com/Skull4721/uptime-status-page/actions/workflows/ci.yml)
 
-A self-hosted uptime monitor and public status page with SRE-style SLOs. It does a small version of what Pingdom, Statuspage and Uptime Kuma do: it checks your services, opens and resolves incidents, alerts the right channel once, tracks error budgets, and shows a public status page with 90-day uptime bars.
+A self-hosted service monitor with incident tracking, notifications, SLO error budgets and a public status page displaying 90 days of uptime history.
 
 ![Public status page](docs/status-page.png)
 
-## The problem
+## Monitoring workflow
 
-Small teams often find out a site is down from a customer. When they do add monitoring, it tends to page on every network blip, send the same alert twenty times, or say nothing about whether the service is meeting its reliability target. This project covers the whole loop:
+The monitor handles the following workflow:
 
 - detect failures (HTTP, TCP, DNS, TLS expiry) without paging on single blips,
 - notify once per incident, with reminders while it stays open,
@@ -58,7 +58,7 @@ Small teams often find out a site is down from a customer. When they do add moni
 
 ![Admin SLO view](docs/admin-slo.png)
 
-## Quick start (demo, under 5 minutes)
+## Quick start
 
 The demo starts a small flaky service on port 8120 (HTTPS with a short-lived self-signed certificate), backfills 90 days of synthetic history, and runs the status page and scheduler on port 8119. You see bars, past incidents, one open incident and firing burn-rate alerts right away.
 
@@ -236,7 +236,7 @@ Every push and pull request runs [GitHub Actions](.github/workflows/ci.yml):
 - Times are shown in UTC only.
 - The demo history is synthetic.
 
-## Ideas for later
+## Roadmap
 
 - Multi-region probes with quorum before opening an incident.
 - Maintenance windows that pause alerts and exclude time from the SLO.
